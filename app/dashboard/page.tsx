@@ -11,6 +11,7 @@ import {
   Layers,
   Globe,
   ExternalLink,
+  ScanSearch,
 } from 'lucide-react';
 import { getAnalyticsSummary, getHistory, AnalyticsSummary, ScanResult } from '@/lib/api';
 
@@ -36,6 +37,13 @@ export default function DashboardPage() {
   }, []);
 
   const modules = [
+    {
+      title: 'Phishing Email Detector',
+      href: '/detect',
+      icon: ScanSearch,
+      badge: 'Basic KNN',
+      desc: 'Classify an email as Phishing or Safe using K-Nearest Neighbors with Euclidean Distance.',
+    },
     {
       title: 'Dataset Management',
       href: '/dataset',

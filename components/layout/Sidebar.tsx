@@ -8,6 +8,7 @@ import {
   BarChart2,
   ShieldBan,
   History,
+  ScanSearch,
   X,
   Server,
   ExternalLink,
@@ -23,6 +24,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard, exact: true },
+  { href: '/detect', label: 'Phishing Detector', Icon: ScanSearch },
   { href: '/dataset', label: 'Dataset', Icon: Database },
   { href: '/analytics', label: 'Analytics', Icon: BarChart2 },
   { href: '/blacklist', label: 'Blacklist', Icon: ShieldBan },

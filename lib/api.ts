@@ -388,3 +388,65 @@ export async function getDomainBreakdown(): Promise<DomainItem[]> {
 
   return json.data;
 }
+
+export interface KnnDetectionResult {
+  verdict: 'PHISHING' | 'SAFE';
+  label: 0 | 1;
+  k: number;
+  phishing_votes: number;
+  safe_votes: number;
+  confidence: number;
+  score: number;
+  metric: string;
+  nearest_distances: number[];
+  avg_distance: number;
+}
+
+export interface KnnModelInfo {
+  ready: boolean;
+  algorithm: string;
+  distance_metric: string;
+  default_k: number;
+  allowed_k: number[];
+  train_samples: number;
+  feature_count: number;
+  structural_features: string[];
+  vocab_size: number;
+  validation_accuracy: number;
+  trained_at: string | null;
+}
+
+export async function detectEmailWithKnn(payload: {
+  sender?: string;
+  subject: string;
+  body: string;
+  k?: number;
+}): Promise<KnnDetectionResult> {
+  const res = await fetch(`${API_BASE_URL}/api/detect`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || 'Failed to run KNN phishing detection');
+  }
+
+  return json.data;
+}
+
+export async function getKnnModelInfo(): Promise<KnnModelInfo> {
+  const res = await fetch(`${API_BASE_URL}/api/detect/info`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+  });
+
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || 'Failed to load KNN model info');
+  }
+
+  return json.data;
+}
