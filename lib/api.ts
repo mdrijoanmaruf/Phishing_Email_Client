@@ -389,6 +389,36 @@ export async function getDomainBreakdown(): Promise<DomainItem[]> {
   return json.data;
 }
 
+export interface ExtractedEmailFeatures {
+  url_count: number;
+  keyword_count: number;
+  body_length: number;
+  subject_length: number;
+  uppercase_pct: number;
+  exclamation_count: number;
+  matched_phishing_words: string[];
+  matched_safe_words: string[];
+}
+
+export interface KmeansPredictionDistance {
+  cluster_id: number;
+  name: string;
+  profile: string;
+  phishing_percentage: number;
+  distance: number;
+}
+
+export interface KmeansClusterPrediction {
+  k: number;
+  assigned_cluster_id: number;
+  assigned_cluster: string;
+  profile: string;
+  phishing_percentage: number;
+  safe_percentage: number;
+  distance_to_centroid: number;
+  cluster_distances: KmeansPredictionDistance[];
+}
+
 export interface KnnDetectionResult {
   verdict: 'PHISHING' | 'SAFE';
   label: 0 | 1;
@@ -400,6 +430,8 @@ export interface KnnDetectionResult {
   metric: string;
   nearest_distances: number[];
   avg_distance: number;
+  extracted_features?: ExtractedEmailFeatures;
+  kmeans?: KmeansClusterPrediction;
 }
 
 export interface KnnModelInfo {
@@ -421,6 +453,7 @@ export async function detectEmailWithKnn(payload: {
   subject: string;
   body: string;
   k?: number;
+  kmeans_k?: number;
 }): Promise<KnnDetectionResult> {
   const res = await fetch(`${API_BASE_URL}/api/detect`, {
     method: 'POST',
