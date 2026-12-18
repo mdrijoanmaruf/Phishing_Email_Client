@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import DashboardLayout from '@/components/layout/DashboardLayout';
+import DownloadImageButton from '@/components/ui/DownloadImageButton';
 import {
   ScanSearch,
   ShieldAlert,
@@ -133,6 +134,12 @@ export default function DetectorPage() {
   const [result, setResult] = useState<KnnDetectionResult | null>(null);
   const [modelInfo, setModelInfo] = useState<KnnModelInfo | null>(null);
   const [evalSummary, setEvalSummary] = useState<KnnEvaluationData | null>(null);
+
+  const fullResultRef = useRef<HTMLDivElement>(null);
+  const verdictCardRef = useRef<HTMLDivElement>(null);
+  const knnCardRef = useRef<HTMLDivElement>(null);
+  const kmeansCardRef = useRef<HTMLDivElement>(null);
+  const featuresCardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     Promise.all([
@@ -423,8 +430,26 @@ export default function DetectorPage() {
                 </div>
               </div>
             ) : (
-              <>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between bg-white rounded-xl border border-gray-100 px-4 py-2.5 shadow-sm">
+                  <span className="text-xs font-semibold text-gray-700">
+                    Detection Report ({result.verdict} • {result.confidence}% Confidence)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-gray-400">Export Full Result</span>
+                    <DownloadImageButton
+                      targetRef={fullResultRef}
+                      fileName={`detection-report-${result.verdict.toLowerCase()}`}
+                      label="Download Full Detection Report"
+                      backgroundColor="#f8fafc"
+                    />
+                  </div>
+                </div>
+
+                <div ref={fullResultRef} className="space-y-4 bg-slate-50 rounded-2xl p-2 sm:p-3">
+
                 <div
+                  ref={verdictCardRef}
                   className={`rounded-xl sm:rounded-2xl p-4 sm:p-5 border shadow-sm space-y-3 ${
                     result.verdict === 'PHISHING'
                       ? 'bg-red-50/80 border-red-200'
@@ -476,17 +501,24 @@ export default function DetectorPage() {
                       </div>
                     </div>
 
-                    <div className="bg-white/80 rounded-xl px-4 py-2.5 border border-gray-200/70 text-center shrink-0">
-                      <span className="text-[10px] font-semibold uppercase text-gray-500 block">
-                        Phishing Risk Score
-                      </span>
-                      <span
-                        className={`text-xl font-bold ${
-                          result.score >= 50 ? 'text-red-600' : 'text-emerald-600'
-                        }`}
-                      >
-                        {result.score}%
-                      </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="bg-white/80 rounded-xl px-4 py-2.5 border border-gray-200/70 text-center">
+                        <span className="text-[10px] font-semibold uppercase text-gray-500 block">
+                          Phishing Risk Score
+                        </span>
+                        <span
+                          className={`text-xl font-bold ${
+                            result.score >= 50 ? 'text-red-600' : 'text-emerald-600'
+                          }`}
+                        >
+                          {result.score}%
+                        </span>
+                      </div>
+                      <DownloadImageButton
+                        targetRef={verdictCardRef}
+                        fileName={`detection-verdict-${result.verdict.toLowerCase()}`}
+                        label="Download Verdict Card"
+                      />
                     </div>
                   </div>
 
@@ -501,7 +533,10 @@ export default function DetectorPage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm space-y-3.5">
+                  <div
+                    ref={knnCardRef}
+                    className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm space-y-3.5"
+                  >
                     <div className="flex items-center justify-between pb-2.5 border-b border-gray-100">
                       <div className="flex items-center gap-2">
                         <GitBranch className="w-4 h-4 text-indigo-600" />
@@ -509,9 +544,16 @@ export default function DetectorPage() {
                           KNN Classification ({result.k}-NN)
                         </h3>
                       </div>
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
-                        Supervised
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
+                          Supervised
+                        </span>
+                        <DownloadImageButton
+                          targetRef={knnCardRef}
+                          fileName="knn-classification-result"
+                          label="Download KNN Result Card"
+                        />
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2 text-center">
@@ -553,7 +595,10 @@ export default function DetectorPage() {
                   </div>
 
                   {result.kmeans && (
-                    <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm space-y-3.5">
+                    <div
+                      ref={kmeansCardRef}
+                      className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm space-y-3.5"
+                    >
                       <div className="flex items-center justify-between pb-2.5 border-b border-gray-100">
                         <div className="flex items-center gap-2">
                           <Boxes className="w-4 h-4 text-indigo-600" />
@@ -561,9 +606,16 @@ export default function DetectorPage() {
                             K-Means Cluster (K={result.kmeans.k})
                           </h3>
                         </div>
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">
-                          Unsupervised
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">
+                            Unsupervised
+                          </span>
+                          <DownloadImageButton
+                            targetRef={kmeansCardRef}
+                            fileName={`kmeans-cluster-k${result.kmeans.k}`}
+                            label="Download K-Means Cluster Card"
+                          />
+                        </div>
                       </div>
 
                       <div className="p-3 rounded-xl bg-gray-50 border border-gray-100 space-y-1">
@@ -610,14 +662,24 @@ export default function DetectorPage() {
                 </div>
 
                 {result.extracted_features && (
-                  <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm space-y-3.5">
+                  <div
+                    ref={featuresCardRef}
+                    className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm space-y-3.5"
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-gray-100">
                       <h3 className="text-xs sm:text-sm font-bold text-gray-900">
                         Extracted Feature Breakdown (36-Feature Vector Input)
                       </h3>
-                      <span className="text-[11px] text-gray-500 font-medium">
-                        Normalized into [0, 1] for Euclidean Distance
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[11px] text-gray-500 font-medium">
+                          Normalized into [0, 1] for Euclidean Distance
+                        </span>
+                        <DownloadImageButton
+                          targetRef={featuresCardRef}
+                          fileName="extracted-features-breakdown"
+                          label="Download Feature Breakdown"
+                        />
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
@@ -714,7 +776,8 @@ export default function DetectorPage() {
                     </div>
                   </div>
                 )}
-              </>
+                </div>
+              </div>
             )}
           </div>
         </div>

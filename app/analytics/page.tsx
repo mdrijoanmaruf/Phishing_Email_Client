@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
+import DownloadImageButton from '@/components/ui/DownloadImageButton';
 import {
   BarChart2,
   RefreshCw,
@@ -26,6 +27,16 @@ export default function AnalyticsPage() {
   const [kmeansData, setKmeansData] = useState<KmeansClusteringData | null>(null);
   const [kmeansK, setKmeansK] = useState<number>(2);
   const [kmeansLoading, setKmeansLoading] = useState(false);
+
+  const cmSectionRef = useRef<HTMLDivElement>(null);
+  const regularCmRef = useRef<HTMLDivElement>(null);
+  const kfoldCmRef = useRef<HTMLDivElement>(null);
+  const comparisonTableRef = useRef<HTMLDivElement>(null);
+  const foldTableRef = useRef<HTMLDivElement>(null);
+  const prSectionRef = useRef<HTMLDivElement>(null);
+  const prChartRef = useRef<HTMLDivElement>(null);
+  const prTableRef = useRef<HTMLDivElement>(null);
+  const kmeansSectionRef = useRef<HTMLDivElement>(null);
 
   const fetchAllAnalytics = async (refreshMl: boolean = false) => {
     setLoading(true);
@@ -121,17 +132,11 @@ export default function AnalyticsPage() {
           </div>
         )}
 
-        {loading && !knnEval && (
-          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-10 shadow-sm flex flex-col items-center justify-center gap-2.5 text-gray-500">
-            <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-            <p className="text-xs sm:text-sm font-medium">
-              Computing KNN Confusion Matrix, 10-Fold Validation, PR Curve &amp; K-Means Clusters...
-            </p>
-          </div>
-        )}
-
         {knnEval?.ready && (
-          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-5">
+          <div
+            ref={cmSectionRef}
+            className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-5"
+          >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -147,20 +152,37 @@ export default function AnalyticsPage() {
                   Comparison between a single 80/20 Regular Split ({knnEval.regular.test_size} test emails) and 10-Fold Cross-Validation ({knnEval.kfold.total_evaluated} evaluated emails)
                 </p>
               </div>
-              <span className="text-xs text-gray-400 font-medium shrink-0">
-                Sample: {knnEval.sample_size.toLocaleString()} emails
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs text-gray-400 font-medium">
+                  Sample: {knnEval.sample_size.toLocaleString()} emails
+                </span>
+                <DownloadImageButton
+                  targetRef={cmSectionRef}
+                  fileName="knn-evaluation-overview"
+                  label="Download Full Evaluation Section"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl border border-gray-100 bg-gray-50/50 space-y-3">
-                <div className="flex items-center justify-between">
+              <div
+                ref={regularCmRef}
+                className="p-4 rounded-xl border border-gray-100 bg-gray-50/50 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs sm:text-sm font-bold text-gray-900">
                     Regular Confusion Matrix (80/20 Split)
                   </h3>
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Accuracy: {knnEval.regular.confusion_matrix.accuracy}%
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Accuracy: {knnEval.regular.confusion_matrix.accuracy}%
+                    </span>
+                    <DownloadImageButton
+                      targetRef={regularCmRef}
+                      fileName="regular-confusion-matrix"
+                      label="Download Regular Confusion Matrix"
+                    />
+                  </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
                   <div />
@@ -201,14 +223,24 @@ export default function AnalyticsPage() {
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl border border-indigo-100 bg-indigo-50/20 space-y-3">
-                <div className="flex items-center justify-between">
+              <div
+                ref={kfoldCmRef}
+                className="p-4 rounded-xl border border-indigo-100 bg-indigo-50/20 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs sm:text-sm font-bold text-gray-900">
                     10-Fold Cross-Validation Matrix
                   </h3>
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200">
-                    Accuracy: {knnEval.kfold.confusion_matrix.accuracy}%
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200">
+                      Accuracy: {knnEval.kfold.confusion_matrix.accuracy}%
+                    </span>
+                    <DownloadImageButton
+                      targetRef={kfoldCmRef}
+                      fileName="10fold-confusion-matrix"
+                      label="Download 10-Fold Confusion Matrix"
+                    />
+                  </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
                   <div />
@@ -250,8 +282,22 @@ export default function AnalyticsPage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto custom-scrollbar">
-              <table className="w-full text-left text-xs border border-gray-100 rounded-xl overflow-hidden">
+            <div
+              ref={comparisonTableRef}
+              className="space-y-3 bg-white rounded-xl border border-gray-100 p-3 sm:p-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                  Metric Comparison: Regular Split vs. 10-Fold Cross-Validation
+                </p>
+                <DownloadImageButton
+                  targetRef={comparisonTableRef}
+                  fileName="confusion-matrix-comparison-table"
+                  label="Download Metric Comparison Table"
+                />
+              </div>
+              <div className="overflow-x-auto custom-scrollbar">
+                <table className="w-full text-left text-xs border border-gray-100 rounded-xl overflow-hidden">
                 <thead className="bg-gray-50 text-gray-500 uppercase tracking-wider text-[11px]">
                   <tr>
                     <th className="py-2.5 px-3">Metric</th>
@@ -308,16 +354,27 @@ export default function AnalyticsPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
+            <div
+              ref={foldTableRef}
+              className="space-y-3 bg-white rounded-xl border border-gray-100 p-3 sm:p-4"
+            >
+              <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
                   Fold-by-Fold 10-Fold Validation Breakdown (200 Emails / Fold)
                 </p>
-                <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
-                  Std Deviation: ±{knnEval.comparison.kfold_acc_std}%
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
+                    Std Deviation: ±{knnEval.comparison.kfold_acc_std}%
+                  </span>
+                  <DownloadImageButton
+                    targetRef={foldTableRef}
+                    fileName="10fold-breakdown-table"
+                    label="Download 10-Fold Breakdown Table"
+                  />
+                </div>
               </div>
               <div className="overflow-x-auto custom-scrollbar">
                 <table className="w-full text-left text-xs border border-gray-100 rounded-xl overflow-hidden">
@@ -384,7 +441,10 @@ export default function AnalyticsPage() {
         )}
 
         {knnEval?.ready && (
-          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4">
+          <div
+            ref={prSectionRef}
+            className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4"
+          >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -403,18 +463,36 @@ export default function AnalyticsPage() {
                   Trade-off between Precision and Recall across probability thresholds (0.1 to 1.0)
                 </p>
               </div>
-              <div className="flex items-center gap-4 text-xs text-gray-600">
+              <div className="flex items-center gap-3 text-xs text-gray-600 shrink-0">
                 <span className="flex items-center gap-1.5">
                   <span className="w-3 h-0.5 bg-indigo-600 inline-block" /> 10-Fold CV
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="w-3 h-0.5 bg-emerald-500 inline-block" /> Regular 80/20
                 </span>
+                <DownloadImageButton
+                  targetRef={prSectionRef}
+                  fileName="precision-recall-section"
+                  label="Download Full Precision-Recall Section"
+                />
               </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-              <div className="lg:col-span-7 bg-gray-50/60 rounded-xl border border-gray-100 p-3 sm:p-4">
+              <div
+                ref={prChartRef}
+                className="lg:col-span-7 bg-gray-50/60 rounded-xl border border-gray-100 p-3 sm:p-4 space-y-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-gray-600">
+                    Precision–Recall Graph (AUC: {knnEval.kfold.pr_curve.auc} vs {knnEval.regular.pr_curve.auc})
+                  </span>
+                  <DownloadImageButton
+                    targetRef={prChartRef}
+                    fileName="precision-recall-curve-graph"
+                    label="Download PR Curve Graph"
+                  />
+                </div>
                 {(() => {
                   const width = 560;
                   const height = 280;
@@ -554,7 +632,20 @@ export default function AnalyticsPage() {
                 })()}
               </div>
 
-              <div className="lg:col-span-5 overflow-x-auto custom-scrollbar space-y-3">
+              <div
+                ref={prTableRef}
+                className="lg:col-span-5 overflow-x-auto custom-scrollbar space-y-2.5 bg-white rounded-xl border border-gray-100 p-3 sm:p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                    Threshold Metrics Table
+                  </span>
+                  <DownloadImageButton
+                    targetRef={prTableRef}
+                    fileName="precision-recall-threshold-table"
+                    label="Download PR Threshold Table"
+                  />
+                </div>
                 <table className="w-full text-left text-xs border border-gray-100 rounded-xl overflow-hidden">
                   <thead className="bg-gray-50 text-gray-500 uppercase text-[10px]">
                     <tr>
@@ -609,7 +700,10 @@ export default function AnalyticsPage() {
         )}
 
         {kmeansData?.ready && (
-          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4">
+          <div
+            ref={kmeansSectionRef}
+            className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4"
+          >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -626,22 +720,29 @@ export default function AnalyticsPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-lg self-start sm:self-center">
-                {[2, 3, 4].map((kOption) => (
-                  <button
-                    key={kOption}
-                    type="button"
-                    disabled={kmeansLoading}
-                    onClick={() => handleKmeansKChange(kOption)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                      kmeansK === kOption
-                        ? 'bg-indigo-700 text-white shadow-xs'
-                        : 'text-gray-600 hover:text-gray-900'
-                    }`}
-                  >
-                    K = {kOption}
-                  </button>
-                ))}
+              <div className="flex items-center gap-2 self-start sm:self-center">
+                <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-lg">
+                  {[2, 3, 4].map((kOption) => (
+                    <button
+                      key={kOption}
+                      type="button"
+                      disabled={kmeansLoading}
+                      onClick={() => handleKmeansKChange(kOption)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                        kmeansK === kOption
+                          ? 'bg-indigo-700 text-white shadow-xs'
+                          : 'text-gray-600 hover:text-gray-900'
+                      }`}
+                    >
+                      K = {kOption}
+                    </button>
+                  ))}
+                </div>
+                <DownloadImageButton
+                  targetRef={kmeansSectionRef}
+                  fileName={`kmeans-clustering-k${kmeansData.k}`}
+                  label="Download K-Means Clustering Diagram"
+                />
               </div>
             </div>
 
