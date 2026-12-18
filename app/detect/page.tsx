@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import {
   ScanSearch,
@@ -11,6 +12,8 @@ import {
   Loader2,
   Cpu,
   CheckCircle2,
+  BarChart2,
+  ArrowRight,
 } from 'lucide-react';
 import {
   detectEmailWithKnn,
@@ -344,6 +347,44 @@ export default function DetectorPage() {
             )}
           </div>
         </div>
+
+        {modelInfo && (
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div>
+                <h2 className="text-sm font-bold text-gray-900">
+                  KNN Model Architecture ({modelInfo.feature_count} Normalized Features)
+                </h2>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Pure Python + NumPy Euclidean Distance over {modelInfo.structural_features.length}{' '}
+                  structural features and {modelInfo.vocab_size} keyword flags
+                </p>
+              </div>
+              <Link
+                href="/analytics"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-colors shrink-0 self-start sm:self-center"
+              >
+                <BarChart2 className="w-3.5 h-3.5" />
+                <span>Confusion Matrix, PR Curve &amp; K-Means</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {modelInfo.structural_features.map((feat) => (
+                <span
+                  key={feat}
+                  className="text-xs font-mono px-2.5 py-1 rounded-md bg-gray-50 border border-gray-200 text-gray-700"
+                >
+                  {feat}
+                </span>
+              ))}
+              <span className="text-xs font-medium px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-100 text-indigo-700">
+                + {modelInfo.vocab_size} word indicators (0 / 1)
+              </span>
+            </div>
+          </div>
+        )}
       </div>
     </DashboardLayout>
   );

@@ -450,3 +450,128 @@ export async function getKnnModelInfo(): Promise<KnnModelInfo> {
 
   return json.data;
 }
+
+export interface ConfusionMatrixStats {
+  tp: number;
+  fp: number;
+  tn: number;
+  fn: number;
+  total: number;
+  accuracy: number;
+  precision: number;
+  recall: number;
+  f1_score: number;
+}
+
+export interface PrCurvePoint {
+  threshold: number;
+  recall: number;
+  precision: number;
+  f1_score: number;
+}
+
+export interface PrCurveData {
+  points: PrCurvePoint[];
+  auc: number;
+}
+
+export interface KnnFoldSummary {
+  fold: number;
+  samples: number;
+  accuracy: number;
+  precision: number;
+  recall: number;
+  f1_score: number;
+}
+
+export interface KnnEvaluationData {
+  ready: boolean;
+  sample_size: number;
+  k: number;
+  distance_metric: string;
+  regular: {
+    train_size: number;
+    test_size: number;
+    confusion_matrix: ConfusionMatrixStats;
+    pr_curve: PrCurveData;
+  };
+  kfold: {
+    num_folds: number;
+    total_evaluated: number;
+    confusion_matrix: ConfusionMatrixStats;
+    pr_curve: PrCurveData;
+    folds: KnnFoldSummary[];
+  };
+  comparison: {
+    accuracy_diff: number;
+    precision_diff: number;
+    recall_diff: number;
+    f1_diff: number;
+    kfold_acc_std: number;
+    summary_note: string;
+  };
+}
+
+export interface KmeansClusterItem {
+  cluster_id: number;
+  name: string;
+  profile: string;
+  count: number;
+  percentage: number;
+  phishing_count: number;
+  safe_count: number;
+  phishing_percentage: number;
+  safe_percentage: number;
+  avg_urls: number;
+  avg_keywords: number;
+  avg_body_length: number;
+  avg_uppercase_pct: number;
+}
+
+export interface KmeansClusteringData {
+  ready: boolean;
+  algorithm: string;
+  distance_metric: string;
+  k: number;
+  iterations: number;
+  sample_size: number;
+  inertia: number;
+  clusters: KmeansClusterItem[];
+}
+
+export async function getKnnEvaluation(refresh: boolean = false): Promise<KnnEvaluationData> {
+  const query = refresh ? '?refresh=true' : '';
+  const res = await fetch(`${API_BASE_URL}/api/analytics/knn-evaluation${query}`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+  });
+
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || 'Failed to fetch KNN evaluation metrics');
+  }
+
+  return json.data;
+}
+
+export async function getKmeansClusters(
+  k: number = 2,
+  refresh: boolean = false
+): Promise<KmeansClusteringData> {
+  const params = new URLSearchParams({ k: String(k) });
+  if (refresh) params.set('refresh', 'true');
+
+  const res = await fetch(`${API_BASE_URL}/api/analytics/kmeans?${params.toString()}`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+  });
+
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || 'Failed to fetch K-Means clustering results');
+  }
+
+  return json.data;
+}

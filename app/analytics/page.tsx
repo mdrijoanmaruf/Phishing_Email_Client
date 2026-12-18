@@ -4,53 +4,57 @@ import React, { useState, useEffect } from 'react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import {
   BarChart2,
-  TrendingUp,
   RefreshCw,
-  Globe,
-  Tag,
-  ShieldAlert,
-  Layers,
-  Table,
   Info,
-  History,
+  GitCompare,
+  Activity,
+  Boxes,
+  Loader2,
 } from 'lucide-react';
 import {
-  getAnalyticsSummary,
-  getScoresStatistics,
-  getTopKeywords,
-  getDomainBreakdown,
-  AnalyticsSummary,
-  ScoresStatistics,
-  KeywordItem,
-  DomainItem,
+  getKnnEvaluation,
+  getKmeansClusters,
+  KnnEvaluationData,
+  KmeansClusteringData,
+  PrCurvePoint,
 } from '@/lib/api';
 import { showErrorAlert } from '@/lib/alerts';
 
 export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
-  const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
-  const [scores, setScores] = useState<ScoresStatistics | null>(null);
-  const [keywords, setKeywords] = useState<KeywordItem[]>([]);
-  const [domains, setDomains] = useState<DomainItem[]>([]);
+  const [knnEval, setKnnEval] = useState<KnnEvaluationData | null>(null);
+  const [kmeansData, setKmeansData] = useState<KmeansClusteringData | null>(null);
+  const [kmeansK, setKmeansK] = useState<number>(2);
+  const [kmeansLoading, setKmeansLoading] = useState(false);
 
-  const fetchAllAnalytics = async () => {
+  const fetchAllAnalytics = async (refreshMl: boolean = false) => {
     setLoading(true);
     try {
-      const [sumData, scoreData, kwData, domData] = await Promise.all([
-        getAnalyticsSummary(),
-        getScoresStatistics(),
-        getTopKeywords(),
-        getDomainBreakdown(),
+      const [evalData, clusterData] = await Promise.all([
+        getKnnEvaluation(refreshMl),
+        getKmeansClusters(kmeansK, refreshMl),
       ]);
-      setSummary(sumData);
-      setScores(scoreData);
-      setKeywords(kwData);
-      setDomains(domData);
+      setKnnEval(evalData);
+      setKmeansData(clusterData);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load analytics';
+      const msg = err instanceof Error ? err.message : 'Failed to load ML analytics';
       showErrorAlert('Analytics Error', msg);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleKmeansKChange = async (newK: number) => {
+    setKmeansK(newK);
+    setKmeansLoading(true);
+    try {
+      const clusterData = await getKmeansClusters(newK);
+      setKmeansData(clusterData);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to run K-Means clustering';
+      showErrorAlert('Clustering Error', msg);
+    } finally {
+      setKmeansLoading(false);
     }
   };
 
@@ -58,67 +62,20 @@ export default function AnalyticsPage() {
     fetchAllAnalytics();
   }, []);
 
-  const datasetColumns = [
-    {
-      name: 'label',
-      type: 'Integer (0 | 1)',
-      badge: 'Classification Target',
-      badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-      description: 'Ground truth classification: 1 indicates Phishing, 0 indicates Safe/Legitimate.',
-    },
-    {
-      name: 'sender',
-      type: 'Text String',
-      badge: 'Origin Header',
-      badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
-      description: 'Sender email address and display name used to trace origins and extract sender domains.',
-    },
-    {
-      name: 'subject',
-      type: 'Text String',
-      badge: 'Header Content',
-      badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-      description: 'Email subject line analyzed for urgency triggers, threat cues, and capitalization patterns.',
-    },
-    {
-      name: 'body',
-      type: 'Multiline Text',
-      badge: 'Payload Content',
-      badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      description: 'Full message text inspected for suspicious keywords, deceptive phrases, and call-to-actions.',
-    },
-    {
-      name: 'domain',
-      type: 'Hostname',
-      badge: 'Extracted Entity',
-      badgeColor: 'bg-amber-50 text-amber-700 border-amber-200',
-      description: 'Extracted root domain cross-referenced against the active blacklist and high-risk domain registries.',
-    },
-    {
-      name: 'urls',
-      type: 'Array of Links',
-      badge: 'Extracted Links',
-      badgeColor: 'bg-red-50 text-red-700 border-red-200',
-      description: 'Collection of external web links and direct IP addresses detected inside the email body.',
-    },
-    {
-      name: 'receiver',
-      type: 'Text String',
-      badge: 'Recipient Header',
-      badgeColor: 'bg-gray-100 text-gray-700 border-gray-200',
-      description: 'Target recipient address or destination mailbox associated with the email record.',
-    },
-    {
-      name: 'date',
-      type: 'Date / Timestamp',
-      badge: 'Temporal Data',
-      badgeColor: 'bg-teal-50 text-teal-700 border-teal-200',
-      description: 'Chronological timestamp indicating when the email message was originally logged.',
-    },
-  ];
+  const buildPrPolylinePoints = (points: PrCurvePoint[], width: number, height: number, pad: number) => {
+    const innerW = width - pad * 2;
+    const innerH = height - pad * 2;
+    return points
+      .map((pt) => {
+        const x = pad + pt.recall * innerW;
+        const y = height - pad - pt.precision * innerH;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+  };
 
   return (
-    <DashboardLayout pageTitle="Analytics & Dataset Statistics">
+    <DashboardLayout pageTitle="ML Model Evaluation & Analysis">
       <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto w-full">
         <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm transition-all">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -129,14 +86,14 @@ export default function AnalyticsPage() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-lg sm:text-xl md:text-2xl font-bold text-gray-900 tracking-tight">
-                    Analytics &amp; Metrics Overview
+                    ML Model Evaluation &amp; Clustering
                   </h1>
                   <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
-                    71,000 Records
+                    KNN &amp; K-Means
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-gray-500 mt-0.5 leading-relaxed">
-                  Statistical distributions, risk curves, keyword density, and sender domain breakdown
+                  Confusion Matrix comparison, 10-Fold Cross-Validation, Precision–Recall curves, and K-Means clustering
                 </p>
               </div>
             </div>
@@ -144,7 +101,7 @@ export default function AnalyticsPage() {
             <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
               <button
                 type="button"
-                onClick={fetchAllAnalytics}
+                onClick={() => fetchAllAnalytics(true)}
                 disabled={loading}
                 className="w-full sm:w-auto justify-center px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 active:scale-95 transition-all flex items-center gap-2 cursor-pointer shadow-xs"
               >
@@ -155,351 +112,196 @@ export default function AnalyticsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                Dataset Scale
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                <Layers className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
-                {summary ? summary.total_dataset_records.toLocaleString() : '71,000'}
-              </span>
-              <p className="text-[11px] text-gray-400 mt-0.5">Based on: All records in data.csv</p>
-            </div>
+        {loading && !knnEval && (
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-10 shadow-sm flex flex-col items-center justify-center gap-2.5 text-gray-500">
+            <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+            <p className="text-xs sm:text-sm font-medium">
+              Computing KNN Confusion Matrix, 10-Fold Validation, PR Curve &amp; K-Means Clusters...
+            </p>
           </div>
+        )}
 
-          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                Phishing Ratio
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
-                <ShieldAlert className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-xl sm:text-2xl font-bold text-red-600 tracking-tight">
-                {summary ? `${summary.phishing_percentage}%` : '55.8%'}
-              </span>
-              <p className="text-[11px] text-gray-400 mt-0.5">
-                Column: <span className="font-semibold text-gray-600">label</span> (1 vs 0)
-              </p>
-            </div>
+        {loading && !knnEval && (
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-10 shadow-sm flex flex-col items-center justify-center gap-2.5 text-gray-500">
+            <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+            <p className="text-xs sm:text-sm font-medium">
+              Computing KNN Confusion Matrix, 10-Fold Validation, PR Curve &amp; K-Means Clusters...
+            </p>
           </div>
+        )}
 
-          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                History
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <History className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
-                {summary ? summary.total_scans_performed : 0}
-              </span>
-              <p className="text-[11px] text-gray-400 mt-0.5">Logged in: history.json</p>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                Blocked Domains
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                <Globe className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
-                {summary ? summary.blacklisted_domains_count : 8}
-              </span>
-              <p className="text-[11px] text-gray-400 mt-0.5">
-                Registry: <span className="font-semibold text-gray-600">blacklist.json</span>
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
-                <Table className="w-4 h-4 text-indigo-600 shrink-0" />
-                <span>Analyzed Dataset Columns ({datasetColumns.length} Fields)</span>
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                The core data structure and attributes evaluated across our phishing analysis pipeline
-              </p>
-            </div>
-            <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-100 self-start sm:self-center shrink-0">
-              CSV Schema
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 pt-1">
-            {datasetColumns.map((col) => (
-              <div
-                key={col.name}
-                className="p-3.5 sm:p-4 rounded-xl border border-gray-100 bg-gray-50/60 hover:bg-white hover:border-indigo-200 transition-all space-y-2 group"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs sm:text-sm font-bold text-indigo-900 group-hover:text-indigo-600 transition-colors">
-                    {col.name}
-                  </span>
-                  <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${col.badgeColor}`}
-                  >
-                    {col.badge}
+        {knnEval?.ready && (
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
+                    <GitCompare className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>KNN Confusion Matrix &amp; 10-Fold Validation Comparison</span>
+                  </h2>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    K = {knnEval.k} • {knnEval.distance_metric}
                   </span>
                 </div>
-                <p className="text-[11px] text-gray-400 font-medium">Type: {col.type}</p>
-                <p className="text-xs text-gray-600 leading-relaxed">{col.description}</p>
+                <p className="text-xs text-gray-500 mt-1">
+                  Comparison between a single 80/20 Regular Split ({knnEval.regular.test_size} test emails) and 10-Fold Cross-Validation ({knnEval.kfold.total_evaluated} evaluated emails)
+                </p>
               </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span>Statistical Risk Score Metrics</span>
-                </h2>
-                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  Based on: label, subject, body
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                Distribution parameters calculated across evaluated records based on the{' '}
-                <span className="font-semibold text-gray-700 font-mono">label</span> classification,
-                with risk weights from <span className="font-semibold text-gray-700 font-mono">subject</span> and{' '}
-                <span className="font-semibold text-gray-700 font-mono">body</span>.
-              </p>
-            </div>
-            <span className="text-xs text-gray-400 font-medium shrink-0 self-start md:self-center">
-              Sample size: {scores?.sample_size || 1000}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3 pt-1">
-            <div className="bg-gray-50/80 p-3 sm:p-3.5 rounded-xl border border-gray-100">
-              <span className="text-[10px] sm:text-[11px] text-gray-400 uppercase font-semibold block">Mean Score</span>
-              <span className="text-lg sm:text-xl font-semibold text-gray-900 mt-1 block tracking-tight">
-                {scores ? scores.mean : '—'}
-              </span>
-              <span className="text-[10px] text-indigo-600 font-medium">Average Score</span>
-            </div>
-
-            <div className="bg-gray-50/80 p-3 sm:p-3.5 rounded-xl border border-gray-100">
-              <span className="text-[10px] sm:text-[11px] text-gray-400 uppercase font-semibold block">
-                Std Deviation
-              </span>
-              <span className="text-lg sm:text-xl font-semibold text-gray-900 mt-1 block tracking-tight">
-                {scores ? scores.std : '—'}
-              </span>
-              <span className="text-[10px] text-indigo-600 font-medium">Spread &amp; Variance</span>
-            </div>
-
-            <div className="bg-gray-50/80 p-3 sm:p-3.5 rounded-xl border border-gray-100">
-              <span className="text-[10px] sm:text-[11px] text-gray-400 uppercase font-semibold block">Median</span>
-              <span className="text-lg sm:text-xl font-semibold text-gray-900 mt-1 block tracking-tight">
-                {scores ? scores.median : '—'}
-              </span>
-              <span className="text-[10px] text-indigo-600 font-medium">50th Percentile</span>
-            </div>
-
-            <div className="bg-gray-50/80 p-3 sm:p-3.5 rounded-xl border border-gray-100">
-              <span className="text-[10px] sm:text-[11px] text-gray-400 uppercase font-semibold block">
-                25th Percentile
-              </span>
-              <span className="text-lg sm:text-xl font-semibold text-gray-900 mt-1 block tracking-tight">
-                {scores ? scores.p25 : '—'}
-              </span>
-              <span className="text-[10px] text-indigo-600 font-medium">Lower Quartile</span>
-            </div>
-
-            <div className="bg-gray-50/80 p-3 sm:p-3.5 rounded-xl border border-gray-100">
-              <span className="text-[10px] sm:text-[11px] text-gray-400 uppercase font-semibold block">
-                75th Percentile
-              </span>
-              <span className="text-lg sm:text-xl font-semibold text-gray-900 mt-1 block tracking-tight">
-                {scores ? scores.p75 : '—'}
-              </span>
-              <span className="text-[10px] text-indigo-600 font-medium">Upper Quartile</span>
-            </div>
-
-            <div className="bg-gray-50/80 p-3 sm:p-3.5 rounded-xl border border-gray-100">
-              <span className="text-[10px] sm:text-[11px] text-gray-400 uppercase font-semibold block">Score Range</span>
-              <span className="text-lg sm:text-xl font-semibold text-gray-900 mt-1 block tracking-tight truncate">
-                {scores ? `${scores.min}–${scores.max}` : '0–100'}
-              </span>
-              <span className="text-[10px] text-indigo-600 font-medium">Min to Max</span>
-            </div>
-          </div>
-
-          <div className="flex items-start sm:items-center gap-2 pt-1 text-[11px] text-gray-500 bg-gray-50/70 p-2.5 sm:p-3 rounded-xl border border-gray-100">
-            <Info className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5 sm:mt-0" />
-            <span className="leading-relaxed">
-              <strong className="text-gray-700">Data Source Attribution:</strong> Metrics computed across evaluated dataset records based on <span className="font-mono font-semibold text-indigo-700">label</span> (ground truth), <span className="font-mono font-semibold text-indigo-700">subject</span> (header indicators), and <span className="font-mono font-semibold text-indigo-700">body</span> (content risk factors).
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
-                  <BarChart2 className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span>Risk Score Distribution Histogram</span>
-                </h2>
-                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  Based on: label, body, subject
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 mt-1">
-                Frequency distribution of evaluated emails grouped into 10-point risk score intervals
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs text-gray-500 mt-1 sm:mt-0">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Safe (0–39)
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" /> Suspicious (40–69)
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" /> Phishing (70–100)
+              <span className="text-xs text-gray-400 font-medium shrink-0">
+                Sample: {knnEval.sample_size.toLocaleString()} emails
               </span>
             </div>
-          </div>
 
-          {scores?.histogram && (
-            <div className="overflow-x-auto custom-scrollbar pt-2 pb-1">
-              <div className="min-w-[460px] sm:min-w-0 space-y-2">
-                <div className="grid grid-cols-10 gap-1.5 sm:gap-2 items-end h-40 sm:h-44 pb-2 border-b border-gray-100">
-                  {scores.histogram.map((bin, idx) => {
-                    const maxCount = Math.max(...scores.histogram.map((h) => h.count)) || 1;
-                    const heightPercent = Math.max(6, Math.round((bin.count / maxCount) * 100));
-                    const isSafe = idx < 4;
-                    const isSuspicious = idx >= 4 && idx < 7;
-                    const barColor = isSafe
-                      ? 'bg-emerald-500 hover:bg-emerald-600'
-                      : isSuspicious
-                      ? 'bg-amber-500 hover:bg-amber-600'
-                      : 'bg-red-500 hover:bg-red-600';
-
-                    return (
-                      <div key={idx} className="flex flex-col items-center h-full justify-end group cursor-pointer">
-                        <span className="text-[10px] font-bold text-gray-600 mb-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          {bin.count}
-                        </span>
-                        <div
-                          className={`w-full rounded-t-md transition-all duration-300 ${barColor}`}
-                          style={{ height: `${heightPercent}%` }}
-                          title={`${bin.range}: ${bin.count} samples (${bin.percentage}%)`}
-                        />
-                      </div>
-                    );
-                  })}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl border border-gray-100 bg-gray-50/50 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs sm:text-sm font-bold text-gray-900">
+                    Regular Confusion Matrix (80/20 Split)
+                  </h3>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Accuracy: {knnEval.regular.confusion_matrix.accuracy}%
+                  </span>
                 </div>
+                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div />
+                  <div className="font-semibold text-gray-500 py-1">Pred Safe</div>
+                  <div className="font-semibold text-gray-500 py-1">Pred Phishing</div>
 
-                <div className="grid grid-cols-10 gap-1.5 sm:gap-2 text-center">
-                  {scores.histogram.map((bin, idx) => (
-                    <span key={idx} className="text-[10px] sm:text-[11px] font-mono text-gray-400 truncate">
-                      {bin.range}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-          <div className="lg:col-span-6 bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
-                  <Tag className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span>Most Frequent Phishing Keywords</span>
-                </h2>
-                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  Based on: body, subject
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                Keywords detected in <span className="font-semibold text-gray-700 font-mono">body</span> and{' '}
-                <span className="font-semibold text-gray-700 font-mono">subject</span> of phishing emails (<span className="font-mono font-semibold text-red-600">label = 1</span>).
-              </p>
-            </div>
-
-            <div className="space-y-3 pt-1">
-              {keywords.map((item, idx) => (
-                <div key={idx} className="space-y-1">
-                  <div className="flex justify-between items-center text-xs gap-2">
-                    <span className="font-semibold text-gray-800 capitalize font-mono truncate">
-                      #{idx + 1} {item.keyword}
-                    </span>
-                    <span className="text-gray-500 font-medium shrink-0 text-[11px] sm:text-xs">
-                      {item.count.toLocaleString()} <span className="hidden xs:inline">occurr.</span> ({item.percentage}%)
-                    </span>
+                  <div className="font-semibold text-gray-500 flex items-center justify-end pr-2">
+                    Actual Safe
                   </div>
-                  <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-indigo-600 to-indigo-800 rounded-full transition-all duration-500"
-                      style={{ width: `${Math.min(100, item.percentage * 1.5 + 5)}%` }}
-                    />
+                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+                    <div className="text-base font-bold text-emerald-700">
+                      {knnEval.regular.confusion_matrix.tn}
+                    </div>
+                    <div className="text-[10px] font-semibold text-emerald-600 uppercase">TN</div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
+                    <div className="text-base font-bold text-amber-700">
+                      {knnEval.regular.confusion_matrix.fp}
+                    </div>
+                    <div className="text-[10px] font-semibold text-amber-600 uppercase">FP</div>
+                  </div>
+
+                  <div className="font-semibold text-gray-500 flex items-center justify-end pr-2">
+                    Actual Phish
+                  </div>
+                  <div className="p-3 rounded-lg bg-red-50 border border-red-200">
+                    <div className="text-base font-bold text-red-700">
+                      {knnEval.regular.confusion_matrix.fn}
+                    </div>
+                    <div className="text-[10px] font-semibold text-red-600 uppercase">FN</div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-indigo-50 border border-indigo-200">
+                    <div className="text-base font-bold text-indigo-700">
+                      {knnEval.regular.confusion_matrix.tp}
+                    </div>
+                    <div className="text-[10px] font-semibold text-indigo-600 uppercase">TP</div>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="lg:col-span-6 bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span>Phishing Sender Domain Breakdown</span>
-                </h2>
-                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  Based on: sender, domain, label
-                </span>
               </div>
-              <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                Origin domains extracted from <span className="font-semibold text-gray-700 font-mono">sender</span> column for records flagged as phishing (<span className="font-mono font-semibold text-red-600">label = 1</span>).
-              </p>
+
+              <div className="p-4 rounded-xl border border-indigo-100 bg-indigo-50/20 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs sm:text-sm font-bold text-gray-900">
+                    10-Fold Cross-Validation Matrix
+                  </h3>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-200">
+                    Accuracy: {knnEval.kfold.confusion_matrix.accuracy}%
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div />
+                  <div className="font-semibold text-gray-500 py-1">Pred Safe</div>
+                  <div className="font-semibold text-gray-500 py-1">Pred Phishing</div>
+
+                  <div className="font-semibold text-gray-500 flex items-center justify-end pr-2">
+                    Actual Safe
+                  </div>
+                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+                    <div className="text-base font-bold text-emerald-700">
+                      {knnEval.kfold.confusion_matrix.tn}
+                    </div>
+                    <div className="text-[10px] font-semibold text-emerald-600 uppercase">TN</div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
+                    <div className="text-base font-bold text-amber-700">
+                      {knnEval.kfold.confusion_matrix.fp}
+                    </div>
+                    <div className="text-[10px] font-semibold text-amber-600 uppercase">FP</div>
+                  </div>
+
+                  <div className="font-semibold text-gray-500 flex items-center justify-end pr-2">
+                    Actual Phish
+                  </div>
+                  <div className="p-3 rounded-lg bg-red-50 border border-red-200">
+                    <div className="text-base font-bold text-red-700">
+                      {knnEval.kfold.confusion_matrix.fn}
+                    </div>
+                    <div className="text-[10px] font-semibold text-red-600 uppercase">FN</div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-indigo-50 border border-indigo-200">
+                    <div className="text-base font-bold text-indigo-700">
+                      {knnEval.kfold.confusion_matrix.tp}
+                    </div>
+                    <div className="text-[10px] font-semibold text-indigo-600 uppercase">TP</div>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="overflow-x-auto custom-scrollbar pt-1">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-gray-50/80 text-gray-400 font-semibold uppercase tracking-wider text-[11px]">
+            <div className="overflow-x-auto custom-scrollbar">
+              <table className="w-full text-left text-xs border border-gray-100 rounded-xl overflow-hidden">
+                <thead className="bg-gray-50 text-gray-500 uppercase tracking-wider text-[11px]">
                   <tr>
-                    <th className="py-2.5 px-3">Domain</th>
-                    <th className="py-2.5 px-3 text-right">Phishing Volume</th>
+                    <th className="py-2.5 px-3">Metric</th>
+                    <th className="py-2.5 px-3 text-right">Regular Split (80/20)</th>
+                    <th className="py-2.5 px-3 text-right">10-Fold Validation</th>
+                    <th className="py-2.5 px-3 text-right">Difference (10-Fold - Reg)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {domains.map((item, idx) => (
-                    <tr key={idx} className="hover:bg-gray-50/60 transition-colors">
-                      <td className="py-2.5 px-3 font-mono font-medium text-gray-800 truncate max-w-[180px] sm:max-w-[240px]">
-                        {item.domain}
+                  {[
+                    {
+                      label: 'Accuracy',
+                      reg: knnEval.regular.confusion_matrix.accuracy,
+                      kf: knnEval.kfold.confusion_matrix.accuracy,
+                      diff: knnEval.comparison.accuracy_diff,
+                    },
+                    {
+                      label: 'Precision',
+                      reg: knnEval.regular.confusion_matrix.precision,
+                      kf: knnEval.kfold.confusion_matrix.precision,
+                      diff: knnEval.comparison.precision_diff,
+                    },
+                    {
+                      label: 'Recall',
+                      reg: knnEval.regular.confusion_matrix.recall,
+                      kf: knnEval.kfold.confusion_matrix.recall,
+                      diff: knnEval.comparison.recall_diff,
+                    },
+                    {
+                      label: 'F1-Score',
+                      reg: knnEval.regular.confusion_matrix.f1_score,
+                      kf: knnEval.kfold.confusion_matrix.f1_score,
+                      diff: knnEval.comparison.f1_diff,
+                    },
+                  ].map((row) => (
+                    <tr key={row.label} className="hover:bg-gray-50/60">
+                      <td className="py-2.5 px-3 font-semibold text-gray-900">{row.label}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-gray-700">{row.reg}%</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-indigo-700">
+                        {row.kf}%
                       </td>
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                        <span className="font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-100 text-[11px]">
-                          {item.phishing_count.toLocaleString()} emails
+                      <td className="py-2.5 px-3 text-right font-mono">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                            row.diff >= 0
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          {row.diff >= 0 ? `+${row.diff}%` : `${row.diff}%`}
                         </span>
                       </td>
                     </tr>
@@ -507,8 +309,408 @@ export default function AnalyticsPage() {
                 </tbody>
               </table>
             </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                  Fold-by-Fold 10-Fold Validation Breakdown (200 Emails / Fold)
+                </p>
+                <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
+                  Std Deviation: ±{knnEval.comparison.kfold_acc_std}%
+                </span>
+              </div>
+              <div className="overflow-x-auto custom-scrollbar">
+                <table className="w-full text-left text-xs border border-gray-100 rounded-xl overflow-hidden">
+                  <thead className="bg-gray-50 text-gray-500 uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="py-2 px-3">Fold</th>
+                      <th className="py-2 px-3 text-right">Samples</th>
+                      <th className="py-2 px-3 text-right">Accuracy</th>
+                      <th className="py-2 px-3 text-right">Precision</th>
+                      <th className="py-2 px-3 text-right">Recall</th>
+                      <th className="py-2 px-3 text-right">F1-Score</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 font-mono text-[11px]">
+                    {knnEval.kfold.folds.map((f) => (
+                      <tr key={f.fold} className="hover:bg-gray-50/60">
+                        <td className="py-1.5 px-3 font-sans font-semibold text-gray-800">
+                          Fold {f.fold}
+                        </td>
+                        <td className="py-1.5 px-3 text-right text-gray-500">{f.samples}</td>
+                        <td className="py-1.5 px-3 text-right font-semibold text-indigo-700">
+                          {f.accuracy}%
+                        </td>
+                        <td className="py-1.5 px-3 text-right text-gray-700">{f.precision}%</td>
+                        <td className="py-1.5 px-3 text-right text-gray-700">{f.recall}%</td>
+                        <td className="py-1.5 px-3 text-right text-emerald-700 font-semibold">
+                          {f.f1_score}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="p-3.5 sm:p-4 rounded-xl bg-indigo-50/60 border border-indigo-100 text-xs text-indigo-950 space-y-2 leading-relaxed">
+              <div className="flex items-center gap-2 font-bold text-indigo-900">
+                <Info className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>Result Analysis: Regular Confusion Matrix vs. 10-Fold Cross-Validation</span>
+              </div>
+              <p>{knnEval.comparison.summary_note}</p>
+              <ul className="list-disc pl-5 space-y-1 text-indigo-900/90">
+                <li>
+                  <strong>Precision &amp; Variance Reduction:</strong> 10-Fold validation lifts Precision by{' '}
+                  <span className="font-mono font-semibold">
+                    {knnEval.comparison.precision_diff >= 0
+                      ? `+${knnEval.comparison.precision_diff}%`
+                      : `${knnEval.comparison.precision_diff}%`}
+                  </span>{' '}
+                  ({knnEval.regular.confusion_matrix.precision}% vs.{' '}
+                  {knnEval.kfold.confusion_matrix.precision}%) because every email in the sample is tested across 10 diverse folds rather than one 20% tail slice.
+                </li>
+                <li>
+                  <strong>Denser Reference Neighborhood:</strong> Each fold trains on 90% of the sample instead of 80%, improving KNN neighbor matching (Accuracy:{' '}
+                  {knnEval.kfold.confusion_matrix.accuracy}%, F1-Score:{' '}
+                  {knnEval.kfold.confusion_matrix.f1_score}%).
+                </li>
+                <li>
+                  <strong>Cross-Fold Stability:</strong> Low accuracy standard deviation (±{knnEval.comparison.kfold_acc_std}%) confirms consistent generalization without overfitting to a single split.
+                </li>
+              </ul>
+            </div>
           </div>
-        </div>
+        )}
+
+        {knnEval?.ready && (
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>Precision–Recall Curve (KNN Classifier)</span>
+                  </h2>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    10-Fold AUC: {knnEval.kfold.pr_curve.auc}
+                  </span>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Regular AUC: {knnEval.regular.pr_curve.auc}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Trade-off between Precision and Recall across probability thresholds (0.1 to 1.0)
+                </p>
+              </div>
+              <div className="flex items-center gap-4 text-xs text-gray-600">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-0.5 bg-indigo-600 inline-block" /> 10-Fold CV
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-0.5 bg-emerald-500 inline-block" /> Regular 80/20
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+              <div className="lg:col-span-7 bg-gray-50/60 rounded-xl border border-gray-100 p-3 sm:p-4">
+                {(() => {
+                  const width = 560;
+                  const height = 280;
+                  const pad = 40;
+                  const innerW = width - pad * 2;
+                  const innerH = height - pad * 2;
+                  const ticks = [0, 0.25, 0.5, 0.75, 1.0];
+                  const kfoldLine = buildPrPolylinePoints(
+                    knnEval.kfold.pr_curve.points,
+                    width,
+                    height,
+                    pad
+                  );
+                  const regLine = buildPrPolylinePoints(
+                    knnEval.regular.pr_curve.points,
+                    width,
+                    height,
+                    pad
+                  );
+
+                  return (
+                    <svg
+                      viewBox={`0 0 ${width} ${height}`}
+                      className="w-full h-auto overflow-visible"
+                      role="img"
+                      aria-label="Precision Recall Curve"
+                    >
+                      {ticks.map((t) => {
+                        const x = pad + t * innerW;
+                        const y = height - pad - t * innerH;
+                        return (
+                          <g key={t}>
+                            <line
+                              x1={pad}
+                              y1={y}
+                              x2={width - pad}
+                              y2={y}
+                              stroke="#e5e7eb"
+                              strokeDasharray="3 3"
+                            />
+                            <line
+                              x1={x}
+                              y1={pad}
+                              x2={x}
+                              y2={height - pad}
+                              stroke="#e5e7eb"
+                              strokeDasharray="3 3"
+                            />
+                            <text
+                              x={pad - 8}
+                              y={y + 4}
+                              textAnchor="end"
+                              fontSize="10"
+                              fill="#6b7280"
+                            >
+                              {t.toFixed(2)}
+                            </text>
+                            <text
+                              x={x}
+                              y={height - pad + 16}
+                              textAnchor="middle"
+                              fontSize="10"
+                              fill="#6b7280"
+                            >
+                              {t.toFixed(2)}
+                            </text>
+                          </g>
+                        );
+                      })}
+
+                      <line
+                        x1={pad}
+                        y1={pad}
+                        x2={pad}
+                        y2={height - pad}
+                        stroke="#9ca3af"
+                        strokeWidth="1.5"
+                      />
+                      <line
+                        x1={pad}
+                        y1={height - pad}
+                        x2={width - pad}
+                        y2={height - pad}
+                        stroke="#9ca3af"
+                        strokeWidth="1.5"
+                      />
+
+                      <polyline
+                        fill="none"
+                        stroke="#10b981"
+                        strokeWidth="2.5"
+                        strokeDasharray="5 4"
+                        points={regLine}
+                      />
+                      <polyline
+                        fill="none"
+                        stroke="#4f46e5"
+                        strokeWidth="3"
+                        points={kfoldLine}
+                      />
+
+                      {knnEval.kfold.pr_curve.points.map((pt, i) => (
+                        <circle
+                          key={i}
+                          cx={pad + pt.recall * innerW}
+                          cy={height - pad - pt.precision * innerH}
+                          r="3.5"
+                          fill="#4f46e5"
+                          stroke="#ffffff"
+                          strokeWidth="1.5"
+                        />
+                      ))}
+
+                      <text
+                        x={width / 2}
+                        y={height - 4}
+                        textAnchor="middle"
+                        fontSize="11"
+                        fontWeight="600"
+                        fill="#374151"
+                      >
+                        Recall
+                      </text>
+                      <text
+                        x={14}
+                        y={height / 2}
+                        textAnchor="middle"
+                        fontSize="11"
+                        fontWeight="600"
+                        fill="#374151"
+                        transform={`rotate(-90 14 ${height / 2})`}
+                      >
+                        Precision
+                      </text>
+                    </svg>
+                  );
+                })()}
+              </div>
+
+              <div className="lg:col-span-5 overflow-x-auto custom-scrollbar space-y-3">
+                <table className="w-full text-left text-xs border border-gray-100 rounded-xl overflow-hidden">
+                  <thead className="bg-gray-50 text-gray-500 uppercase text-[10px]">
+                    <tr>
+                      <th className="py-2 px-2">Thresh</th>
+                      <th className="py-2 px-2 text-right">10F Rec</th>
+                      <th className="py-2 px-2 text-right">10F Prec</th>
+                      <th className="py-2 px-2 text-right">10F F1</th>
+                      <th className="py-2 px-2 text-right">Reg Rec</th>
+                      <th className="py-2 px-2 text-right">Reg Prec</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 font-mono text-[11px]">
+                    {knnEval.kfold.pr_curve.points.map((pt, idx) => {
+                      const regPt = knnEval.regular.pr_curve.points.find(
+                        (r) => r.threshold === pt.threshold && (pt.recall === 0 ? r.recall === 0 : r.recall > 0)
+                      );
+                      return (
+                        <tr key={`${pt.threshold}-${idx}`} className="hover:bg-gray-50/60">
+                          <td className="py-1.5 px-2 text-gray-700">
+                            {pt.recall === 0 ? 'anchor' : pt.threshold.toFixed(1)}
+                          </td>
+                          <td className="py-1.5 px-2 text-right text-gray-800">{pt.recall}</td>
+                          <td className="py-1.5 px-2 text-right text-indigo-700 font-semibold">
+                            {pt.precision}
+                          </td>
+                          <td className="py-1.5 px-2 text-right text-gray-600">{pt.f1_score}</td>
+                          <td className="py-1.5 px-2 text-right text-emerald-700">
+                            {regPt ? regPt.recall : '—'}
+                          </td>
+                          <td className="py-1.5 px-2 text-right text-emerald-700">
+                            {regPt ? regPt.precision : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <p className="text-[11px] text-gray-500 bg-gray-50 p-2.5 rounded-lg border border-gray-100 leading-relaxed">
+                  <strong>Curve Insight:</strong> 10-Fold CV achieves higher PR-AUC (
+                  <span className="font-mono font-semibold text-indigo-700">
+                    {knnEval.kfold.pr_curve.auc}
+                  </span>{' '}
+                  vs.{' '}
+                  <span className="font-mono font-semibold text-emerald-700">
+                    {knnEval.regular.pr_curve.auc}
+                  </span>
+                  ), maintaining strong precision even at high recall thresholds.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {kmeansData?.ready && (
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-gray-100 p-4 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
+                    <Boxes className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>K-Means Email Clustering (Unsupervised)</span>
+                  </h2>
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    K = {kmeansData.k} Clusters • Inertia: {kmeansData.inertia}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Groups {kmeansData.sample_size.toLocaleString()} emails automatically by feature similarity without using ground-truth labels
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-lg self-start sm:self-center">
+                {[2, 3, 4].map((kOption) => (
+                  <button
+                    key={kOption}
+                    type="button"
+                    disabled={kmeansLoading}
+                    onClick={() => handleKmeansKChange(kOption)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                      kmeansK === kOption
+                        ? 'bg-indigo-700 text-white shadow-xs'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    K = {kOption}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {kmeansData.clusters.map((cluster) => (
+                <div
+                  key={cluster.cluster_id}
+                  className="p-4 rounded-xl border border-gray-100 bg-gray-50/50 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-gray-900">{cluster.name}</h3>
+                      <p className="text-[11px] font-medium text-indigo-600">{cluster.profile}</p>
+                    </div>
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-gray-700">
+                      {cluster.count} ({cluster.percentage}%)
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-[11px] font-medium">
+                      <span className="text-red-600">
+                        Phishing: {cluster.phishing_count} ({cluster.phishing_percentage}%)
+                      </span>
+                      <span className="text-emerald-600">
+                        Safe: {cluster.safe_count} ({cluster.safe_percentage}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-emerald-200 overflow-hidden flex">
+                      <div
+                        className="h-full bg-red-500 transition-all duration-500"
+                        style={{ width: `${cluster.phishing_percentage}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                    <div className="p-2 rounded-lg bg-white border border-gray-100">
+                      <span className="text-gray-400 block">Avg URLs</span>
+                      <span className="font-semibold text-gray-800">{cluster.avg_urls}</span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-white border border-gray-100">
+                      <span className="text-gray-400 block">Avg Keywords</span>
+                      <span className="font-semibold text-gray-800">{cluster.avg_keywords}</span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-white border border-gray-100">
+                      <span className="text-gray-400 block">Avg Body Len</span>
+                      <span className="font-semibold text-gray-800">{cluster.avg_body_length} ch</span>
+                    </div>
+                    <div className="p-2 rounded-lg bg-white border border-gray-100">
+                      <span className="text-gray-400 block">Uppercase Ratio</span>
+                      <span className="font-semibold text-gray-800">{cluster.avg_uppercase_pct}%</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-start gap-2.5 p-3 sm:p-3.5 rounded-xl bg-gray-50 border border-gray-100 text-xs text-gray-700 leading-relaxed">
+              <Info className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold text-gray-900">Clustering Observation: </span>
+                K-Means groups emails purely from Euclidean distance across the 36 normalized features without reading labels during training, then compares cluster membership against ground truth to verify natural phishing vs. safe separation (current Inertia:{' '}
+                <span className="font-mono font-semibold text-indigo-700">{kmeansData.inertia}</span> across{' '}
+                {kmeansData.iterations} iterations).
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </DashboardLayout>
   );
